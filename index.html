@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>マインスイーパー mini (9x9)</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body {
+    background: linear-gradient(135deg, #4a4a4a 0%, #2a2a2a 100%);
+    min-height: 100vh;
+    font-family: system-ui, -apple-system, sans-serif;
+    color: #f5f5f5;
+  }
+  .grid-ms {
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    gap: 2px;
+    background: #1a1a1a;
+    padding: 4px;
+    border-radius: 8px;
+    user-select: none;
+    touch-action: manipulation;
+  }
+  .cell {
+    aspect-ratio: 1;
+    background: linear-gradient(135deg, #c0c0c0 0%, #a0a0a0 100%);
+    border: 2px outset #d4d4d4;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-weight: 900;
+    font-size: 1.1rem;
+    transition: background 0.05s;
+    color: #1a1a1a;
+  }
+  @media (min-width: 768px) {
+    .cell { font-size: 1.4rem; }
+  }
+  .cell:hover:not(.opened):not(.flagged) {
+    background: linear-gradient(135deg, #d0d0d0 0%, #b0b0b0 100%);
+  }
+  .cell.opened {
+    background: #e8e8e8;
+    border: 1px solid #888;
+    cursor: default;
+  }
+  .cell.mine {
+    background: #ff5555 !important;
+  }
+  .cell.flagged {
+    background: linear-gradient(135deg, #ffeb3b 0%, #fdd835 100%);
+    color: #d32f2f;
+  }
+  .cell.exploded {
+    background: #ff0000 !important;
+    animation: explode 0.3s;
+  }
+  @keyframes explode {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.2); background: #ffaa00 !important; }
+    100% { transform: scale(1); }
+  }
+  .num-1 { color: #2196f3 !important; }
+  .num-2 { color: #4caf50 !important; }
+  .num-3 { color: #f44336 !important; }
+  .num-4 { color: #9c27b0 !important; }
+  .num-5 { color: #795548 !important; }
+  .num-6 { color: #00bcd4 !important; }
+  .num-7 { color: #000000 !important; }
+  .num-8 { color: #757575 !important; }
+  .panel {
+    background: linear-gradient(135deg, #555 0%, #333 100%);
+    border: 2px solid #777;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.2), 0 4px 12px rgba(0,0,0,0.5);
+  }
+  .lcd {
+    background: #1a0000;
+    color: #ff3333;
+    font-family: 'Courier New', monospace;
+    font-weight: 900;
+    padding: 0.4rem 0.8rem;
+    border-radius: 4px;
+    border: 2px inset #555;
+    text-shadow: 0 0 8px rgba(255, 51, 51, 0.6);
+    letter-spacing: 0.1em;
+  }
+  .btn-ms {
+    background: linear-gradient(180deg, #888 0%, #555 100%);
+    border: 2px outset #aaa;
+    color: #fff;
+    font-weight: 700;
+    transition: all 0.1s;
+  }
+  .btn-ms:hover { background: linear-gradient(180deg, #999 0%, #666 100%); }
+  .btn-ms:active { border-style: inset; }
+  .btn-ms.toggled {
+    background: linear-gradient(180deg, #ffeb3b 0%, #fdd835 100%);
+    color: #1a1a1a;
+    border-style: inset;
+  }
+  .face-btn {
+    width: 44px; height: 44px;
+    border-radius: 6px;
+    font-size: 1.6rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+</style>
+</head>
+<body>
+<div class="max-w-2xl mx-auto px-4 py-6">
+  <header class="text-center mb-6">
+    <h1 class="text-3xl md:text-4xl font-black mb-1">💣 マインスイーパー mini</h1>
+    <p class="text-slate-300 text-sm">9 × 9 グリッド ・ 地雷 10 個</p>
+  </header>
+
+  <main class="panel rounded-xl p-4 mb-6">
+    <div class="flex items-center justify-between mb-4 px-2">
+      <div class="lcd text-2xl" aria-label="残り地雷数" id="minesLeft">010</div>
+      <button id="resetBtn" class="face-btn btn-ms" aria-label="新規ゲーム">🙂</button>
+      <div class="lcd text-2xl" aria-label="経過秒数" id="timer">000</div>
+    </div>
+    <div id="grid" class="grid-ms" role="grid" aria-label="マインスイーパー盤面"></div>
+    <div class="flex items-center justify-between mt-4 px-1">
+      <button id="flagToggle" class="btn-ms px-4 py-2 rounded-lg text-sm" aria-pressed="false" aria-label="フラグモード切替">
+        🚩 フラグモード: <span id="flagModeLabel">OFF</span>
+      </button>
+      <div class="text-xs text-slate-300">
+        左クリック=開封 / 右クリック=フラグ
+      </div>
+    </div>
+  </main>
+
+  <section class="panel rounded-xl p-4 mb-6">
+    <h2 class="text-lg font-bold mb-3">🏆 ベストタイム Top 5</h2>
+    <ol id="bestList" class="space-y-1 text-sm"></ol>
+    <div id="bestEmpty" class="text-slate-400 text-sm">💡 まだクリアタイムがありません — 初クリアを目指そう！</div>
+  </section>
+
+  <section class="panel rounded-xl p-4 text-xs text-slate-200 leading-relaxed">
+    <h2 class="font-bold mb-2 text-sm">🎮 ルール</h2>
+    <ul class="space-y-1">
+      <li>• 9×9 マスに地雷が 10 個隠れています</li>
+      <li>• 数字 = 隣接 8 マスの地雷数（0 は自動連鎖開封）</li>
+      <li>• 全ての非地雷マスを開けたらクリア</li>
+      <li>• 初手は必ず安全（初手が地雷だった場合は再配置）</li>
+      <li>• モバイルは「フラグモード」を ON にしてタップで旗を立てられます</li>
+    </ul>
+  </section>
+
+  <footer class="text-center mt-6 text-slate-400 text-xs">
+    💣 Classic Minesweeper · Best 5 times saved
+  </footer>
+</div>
+
+<script>
+(function() {
+  'use strict';
+  const KEY = 'app-factory-minesweeper-mini-v1';
+  const ROWS = 9, COLS = 9, MINES = 10;
+
+  let board = [];      // {mine, adj, opened, flagged}
+  let firstClick = true;
+  let gameOver = false;
+  let win = false;
+  let flagsPlaced = 0;
+  let timerInterval = null;
+  let secs = 0;
+  let flagMode = false;
+  let openedCount = 0;
+  let state = { best: [] };
+
+  function load() {
+    try {
+      const s = localStorage.getItem(KEY);
+      if (s) state = Object.assign(state, JSON.parse(s));
+    } catch(e) {}
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e) {}
+  }
+
+  function initBoard() {
+    board = [];
+    for (let r = 0; r < ROWS; r++) {
+      const row = [];
+      for (let c = 0; c < COLS; c++) {
+        row.push({ mine: false, adj: 0, opened: false, flagged: false });
+      }
+      board.push(row);
+    }
+  }
+
+  function placeMines(safeR, safeC) {
+    // place MINES at random cells except (safeR, safeC) and its neighbors? we only require safe (single cell)
+    const positions = [];
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        if (r === safeR && c === safeC) continue;
+        positions.push([r,c]);
+      }
+    }
+    // Fisher-Yates partial
+    for (let i = positions.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i+1));
+      [positions[i], positions[j]] = [positions[j], positions[i]];
+    }
+    for (let i = 0; i < MINES; i++) {
+      const [r,c] = positions[i];
+      board[r][c].mine = true;
+    }
+    // compute adj
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        if (board[r][c].mine) continue;
+        let n = 0;
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            if (dr === 0 && dc === 0) continue;
+            const nr = r+dr, nc = c+dc;
+            if (nr>=0 && nr<ROWS && nc>=0 && nc<COLS && board[nr][nc].mine) n++;
+          }
+        }
+        board[r][c].adj = n;
+      }
+    }
+  }
+
+  function openCell(r, c) {
+    if (r<0 || r>=ROWS || c<0 || c>=COLS) return;
+    const cell = board[r][c];
+    if (cell.opened || cell.flagged) return;
+    if (firstClick) {
+      placeMines(r, c);
+      firstClick = false;
+      startTimer();
+    }
+    if (cell.mine) {
+      cell.opened = true;
+      gameOver = true;
+      revealAll(r, c);
+      stopTimer();
+      render();
+      document.getElementById('resetBtn').textContent = '😵';
+      return;
+    }
+    floodOpen(r, c);
+    checkWin();
+    render();
+  }
+
+  function floodOpen(r, c) {
+    const stack = [[r,c]];
+    while (stack.length) {
+      const [cr, cc] = stack.pop();
+      if (cr<0 || cr>=ROWS || cc<0 || cc>=COLS) continue;
+      const cl = board[cr][cc];
+      if (cl.opened || cl.flagged || cl.mine) continue;
+      cl.opened = true;
+      openedCount++;
+      if (cl.adj === 0) {
+        for (let dr=-1; dr<=1; dr++) {
+          for (let dc=-1; dc<=1; dc++) {
+            if (dr===0 && dc===0) continue;
+            stack.push([cr+dr, cc+dc]);
+          }
+        }
+      }
+    }
+  }
+
+  function toggleFlag(r, c) {
+    if (gameOver) return;
+    const cell = board[r][c];
+    if (cell.opened) return;
+    cell.flagged = !cell.flagged;
+    flagsPlaced += cell.flagged ? 1 : -1;
+    render();
+  }
+
+  function revealAll(explodedR, explodedC) {
+    for (let r=0; r<ROWS; r++) {
+      for (let c=0; c<COLS; c++) {
+        if (board[r][c].mine) board[r][c].opened = true;
+      }
+    }
+    board[explodedR][explodedC]._exploded = true;
+  }
+
+  function checkWin() {
+    let safeNonOpened = 0;
+    for (let r=0; r<ROWS; r++) {
+      for (let c=0; c<COLS; c++) {
+        if (!board[r][c].mine && !board[r][c].opened) safeNonOpened++;
+      }
+    }
+    if (safeNonOpened === 0) {
+      win = true; gameOver = true;
+      stopTimer();
+      // auto-flag all mines
+      for (let r=0; r<ROWS; r++) for (let c=0; c<COLS; c++) {
+        if (board[r][c].mine && !board[r][c].flagged) { board[r][c].flagged = true; flagsPlaced++; }
+      }
+      document.getElementById('resetBtn').textContent = '😎';
+      recordBest(secs);
+    }
+  }
+
+  function recordBest(time) {
+    state.best.push({ time, date: new Date().toISOString() });
+    state.best.sort((a,b)=>a.time-b.time);
+    state.best = state.best.slice(0,5);
+    save();
+    renderBest();
+  }
+
+  function renderBest() {
+    const list = document.getElementById('bestList');
+    document.getElementById('bestEmpty').style.display = state.best.length === 0 ? 'block' : 'none';
+    list.innerHTML = state.best.map((b, i) => {
+      const d = new Date(b.date);
+      const ds = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+      const medal = ['🥇','🥈','🥉','🎖️','🎖️'][i] || '•';
+      return `<li class="flex justify-between bg-slate-800/50 px-3 py-2 rounded">
+        <span>${medal} ${String(b.time).padStart(3,'0')} 秒</span>
+        <span class="text-slate-400 text-xs">${ds}</span>
+      </li>`;
+    }).join('');
+  }
+
+  function startTimer() {
+    secs = 0;
+    document.getElementById('timer').textContent = '000';
+    timerInterval = setInterval(() => {
+      secs++;
+      if (secs > 999) secs = 999;
+      document.getElementById('timer').textContent = String(secs).padStart(3,'0');
+    }, 1000);
+  }
+  function stopTimer() {
+    if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+  }
+
+  function reset() {
+    stopTimer();
+    initBoard();
+    firstClick = true;
+    gameOver = false;
+    win = false;
+    flagsPlaced = 0;
+    openedCount = 0;
+    secs = 0;
+    document.getElementById('timer').textContent = '000';
+    document.getElementById('resetBtn').textContent = '🙂';
+    render();
+  }
+
+  function render() {
+    const grid = document.getElementById('grid');
+    grid.innerHTML = '';
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const cell = board[r][c];
+        const div = document.createElement('div');
+        div.className = 'cell';
+        div.setAttribute('role','gridcell');
+        div.dataset.r = r; div.dataset.c = c;
+        if (cell.opened) {
+          div.classList.add('opened');
+          if (cell.mine) {
+            div.classList.add('mine');
+            if (cell._exploded) div.classList.add('exploded');
+            div.textContent = '💣';
+          } else if (cell.adj > 0) {
+            div.textContent = cell.adj;
+            div.classList.add('num-' + cell.adj);
+          }
+        } else if (cell.flagged) {
+          div.classList.add('flagged');
+          div.textContent = '🚩';
+        }
+        div.setAttribute('aria-label', cellAria(cell, r, c));
+        // events
+        div.addEventListener('click', (e) => {
+          if (gameOver) return;
+          if (flagMode) { toggleFlag(r,c); } else { openCell(r,c); }
+        });
+        div.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          if (gameOver) return;
+          toggleFlag(r,c);
+        });
+        // long press for mobile (when flagMode is OFF)
+        let pressTimer = null;
+        div.addEventListener('touchstart', (e) => {
+          if (gameOver) return;
+          pressTimer = setTimeout(() => {
+            toggleFlag(r,c);
+            pressTimer = null;
+          }, 500);
+        }, { passive: true });
+        div.addEventListener('touchend', () => {
+          if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+        });
+        div.addEventListener('touchmove', () => {
+          if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+        });
+        grid.appendChild(div);
+      }
+    }
+    document.getElementById('minesLeft').textContent = String(Math.max(0, MINES - flagsPlaced)).padStart(3,'0');
+  }
+
+  function cellAria(cell, r, c) {
+    const pos = `${r+1}行${c+1}列`;
+    if (cell.opened) {
+      if (cell.mine) return `${pos} 地雷`;
+      return cell.adj > 0 ? `${pos} ${cell.adj}` : `${pos} 空`;
+    }
+    if (cell.flagged) return `${pos} フラグ`;
+    return `${pos} 未開封`;
+  }
+
+  document.getElementById('resetBtn').addEventListener('click', reset);
+  document.getElementById('flagToggle').addEventListener('click', () => {
+    flagMode = !flagMode;
+    const btn = document.getElementById('flagToggle');
+    document.getElementById('flagModeLabel').textContent = flagMode ? 'ON' : 'OFF';
+    btn.setAttribute('aria-pressed', flagMode ? 'true' : 'false');
+    btn.classList.toggle('toggled', flagMode);
+  });
+
+  // prevent default contextmenu on whole grid container as backup
+  document.getElementById('grid').addEventListener('contextmenu', (e) => e.preventDefault());
+
+  load();
+  reset();
+  renderBest();
+})();
+</script>
+</body>
+</html>
